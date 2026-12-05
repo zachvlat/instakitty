@@ -32,6 +32,35 @@ class InstagramLinkParserTest {
     }
 
     @Test
+    fun ignoresReservedInstagramPaths() {
+        assertNull(InstagramLinkParser.routeFromUrl("https://www.instagram.com/explore/"))
+        assertNull(InstagramLinkParser.routeFromUrl("https://www.instagram.com/reels/"))
+        assertNull(InstagramLinkParser.routeFromUrl("https://www.instagram.com/accounts/login/"))
+        assertNull(InstagramLinkParser.routeFromUrl("https://www.instagram.com/direct/t/123"))
+    }
+
+    @Test
+    fun routesDuckDuckGoResultLinks() {
+        assertEquals(
+            "user/nasa",
+            InstagramLinkParser.routeFromWebUrl(
+                "https://duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.instagram.com%2Fnasa%2F&rut=x"
+            )
+        )
+        assertEquals(
+            "post/ABC123",
+            InstagramLinkParser.routeFromWebUrl(
+                "https://duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.instagram.com%2Fp%2FABC123%2F"
+            )
+        )
+        assertEquals(
+            "user/nasa",
+            InstagramLinkParser.routeFromWebUrl("https://www.instagram.com/nasa/")
+        )
+        assertNull(InstagramLinkParser.routeFromWebUrl("https://duckduckgo.com/?q=instagram"))
+    }
+
+    @Test
     fun sharedProfileTextWithProse() {
         assertEquals(
             "user/nasa",

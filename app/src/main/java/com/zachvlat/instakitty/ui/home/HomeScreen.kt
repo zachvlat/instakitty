@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.zachvlat.instakitty.R
+import com.zachvlat.instakitty.util.postKey
 
 private val Oswald = FontFamily(
     Font(R.font.oswald_semibold, FontWeight.SemiBold),
@@ -203,12 +204,4 @@ private fun TodayPostCard(
     }
 }
 
-private fun postKey(post: com.zachvlat.instakitty.data.remote.Post): String =
-    post.shortcode
-        ?: post.id
-        ?: post.imageUrl
-        ?: post.images?.firstOrNull()?.imageUrl
-        ?: post.videoUrl
-        ?: post.videoThumbnail
-        ?: post.thumbnail
-        ?: "post_${post.hashCode()}"
+

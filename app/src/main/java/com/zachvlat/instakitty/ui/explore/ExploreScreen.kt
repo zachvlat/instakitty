@@ -1,5 +1,8 @@
 package com.zachvlat.instakitty.ui.explore
 
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,12 +30,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.zachvlat.instakitty.data.remote.ExploreItem
@@ -40,6 +45,7 @@ import com.zachvlat.instakitty.data.remote.PopularEntry
 import com.zachvlat.instakitty.data.remote.PopularSection
 import com.zachvlat.instakitty.data.remote.User
 import com.zachvlat.instakitty.util.InstagramLinkParser
+import com.zachvlat.instakitty.util.formatCount
 
 @Composable
 fun ExploreScreen(
@@ -50,17 +56,19 @@ fun ExploreScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val gridState = rememberLazyGridState()
+    var webQuery by remember { mutableStateOf<String?>(null) }
 
     // A hashtag opened from elsewhere arrives as a route argument and is searched immediately.
     LaunchedEffect(initialQuery) {
         if (initialQuery.isNotBlank()) viewModel.searchTopic(initialQuery)
     }
 
-    // The system back gesture leaves an open topic and returns to the popular list.
+    // Back closes the embedded web search first, then leaves an open topic.
     BackHandler(
-        enabled = state.searchMode == SearchMode.Hashtags && state.currentTopic != null
+        enabled = webQuery != null ||
+            (state.searchMode == SearchMode.Hashtags && state.currentTopic != null)
     ) {
-        viewModel.backToPopular()
+        if (webQuery != null) webQuery = null else viewModel.backToPopular()
     }
 
     LaunchedEffect(gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index) {
@@ -73,6 +81,7 @@ fun ExploreScreen(
     // Accounts mode accepts pasted post/profile links and plain usernames, opening the top
     // match (or the typed name) directly; hashtags mode searches the topic.
     val onSubmit: () -> Unit = submit@{
+        webQuery = null
         if (state.searchMode == SearchMode.Hashtags) {
             viewModel.search()
             return@submit
@@ -108,7 +117,10 @@ fun ExploreScreen(
         ) {
             OutlinedTextField(
                 value = state.searchQuery,
-                onValueChange = viewModel::onSearchQueryChange,
+                onValueChange = {
+                    webQuery = null
+                    viewModel.onSearchQueryChange(it)
+                },
                 modifier = Modifier.weight(1f),
                 placeholder = {
                     Text(
@@ -141,7 +153,10 @@ fun ExploreScreen(
             SearchMode.entries.forEachIndexed { index, mode ->
                 SegmentedButton(
                     selected = state.searchMode == mode,
-                    onClick = { viewModel.onSearchModeChange(mode) },
+                    onClick = {
+                        webQuery = null
+                        viewModel.onSearchModeChange(mode)
+                    },
                     shape = SegmentedButtonDefaults.itemShape(index, SearchMode.entries.size),
                     icon = {},
                     label = { Text(mode.name) }
@@ -150,13 +165,24 @@ fun ExploreScreen(
         }
 
         if (state.searchMode == SearchMode.Accounts) {
-            UserResults(
-                query = state.searchQuery,
-                isSearching = state.isSearchingUsers,
-                error = state.userSearchError,
-                results = state.userResults,
-                onUserClick = onUserClick
-            )
+            val activeWebQuery = webQuery
+            if (activeWebQuery != null) {
+                WebSearchView(
+                    query = activeWebQuery,
+                    onPostClick = onPostClick,
+                    onUserClick = onUserClick,
+                    onDismiss = { webQuery = null }
+                )
+            } else {
+                UserResults(
+                    query = state.searchQuery,
+                    isSearching = state.isSearchingUsers,
+                    error = state.userSearchError,
+                    results = state.userResults,
+                    onUserClick = onUserClick,
+                    onSearchWeb = { webQuery = it }
+                )
+            }
             return@Column
         }
 
@@ -300,8 +326,10 @@ private fun UserResults(
     isSearching: Boolean,
     error: String?,
     results: List<User>,
-    onUserClick: (String) -> Unit
+    onUserClick: (String) -> Unit,
+    onSearchWeb: (String) -> Unit
 ) {
+    val normalized = query.trim().removePrefix("@")
     Box(modifier = Modifier.fillMaxSize()) {
         when {
             isSearching -> {
@@ -315,23 +343,71 @@ private fun UserResults(
                             onClick = { user.username?.let(onUserClick) }
                         )
                     }
+                    if (normalized.isNotBlank()) {
+                        item {
+                            SearchWebRow(
+                                query = normalized,
+                                onClick = { onSearchWeb(normalized) }
+                            )
+                        }
+                    }
                 }
             }
             else -> {
-                Text(
-                    text = when {
-                        error != null -> error
-                        query.trim().removePrefix("@").length < 3 -> "Type at least 3 characters to search accounts"
-                        else -> "No users found"
-                    },
+                val canSearchWeb = normalized.length >= 3
+                Column(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(24.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = when {
+                            error != null -> error
+                            normalized.length < 3 -> "Type at least 3 characters to search accounts"
+                            else -> "No users found"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    if (canSearchWeb) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = { onSearchWeb(normalized) }) {
+                            Text("Search for more")
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun SearchWebRow(
+    query: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.Search, contentDescription = null)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(
+                text = "Search for more",
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = "Search the web for \"$query\"",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -445,7 +521,7 @@ private fun ExploreThumbnail(
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
             ) {
                 Text(
-                    text = formatPlayCount(item.playCount),
+                    text = formatCount(item.playCount),
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
@@ -558,7 +634,7 @@ private fun PopularTopicCard(entry: PopularEntry, onClick: () -> Unit) {
                 )
                 entry.count?.let {
                     Text(
-                        text = "${formatPlayCount(it)} posts",
+                        text = "${formatCount(it)} posts",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -568,10 +644,71 @@ private fun PopularTopicCard(entry: PopularEntry, onClick: () -> Unit) {
     }
 }
 
-private fun formatPlayCount(n: Long): String {
-    return when {
-        n >= 1_000_000 -> "${n / 1_000_000}M"
-        n >= 1_000 -> "${n / 1_000}k"
-        else -> n.toString()
+@Composable
+private fun WebSearchView(
+    query: String,
+    onPostClick: (String) -> Unit,
+    onUserClick: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val dismiss = rememberUpdatedState(onDismiss)
+    val openPost = rememberUpdatedState(onPostClick)
+    val openUser = rememberUpdatedState(onUserClick)
+    val url = remember(query) {
+        "https://html.duckduckgo.com/html/?q=" +
+            android.net.Uri.encode("site:instagram.com $query")
+    }
+    val webView = remember {
+        WebView(context).apply {
+            settings.javaScriptEnabled = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val route = InstagramLinkParser.routeFromWebUrl(
+                        request?.url?.toString()
+                    ) ?: return false
+                    dismiss.value()
+                    if (route.startsWith("post/")) {
+                        openPost.value(route.removePrefix("post/"))
+                    } else {
+                        openUser.value(route.removePrefix("user/"))
+                    }
+                    return true
+                }
+            }
+            loadUrl(url)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { webView.destroy() }
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Search on Instagram",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Filled.Close, contentDescription = "Close")
+            }
+        }
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
+

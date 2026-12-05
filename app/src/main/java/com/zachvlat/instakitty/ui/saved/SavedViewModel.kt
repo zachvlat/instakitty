@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 
 data class SavedUiState(
     val posts: List<Post> = emptyList(),
+    val failedShortcodes: List<String> = emptyList(),
     val isLoading: Boolean = true
 )
 
@@ -42,16 +43,24 @@ class SavedViewModel(application: Application) : AndroidViewModel(application) {
                 // post. Only saved posts that were never cached hit the API.
                 val cached = dataStore.getSavedPostsCacheSnapshot()
                 val fetched = mutableMapOf<String, Post>()
+                val failed = mutableListOf<String>()
                 val loaded = codes.mapNotNull { shortcode ->
                     cached[shortcode] ?: when (val result = repository.getPost(shortcode)) {
                         is ApiResult.Success -> result.data.also { fetched[shortcode] = it }
-                        else -> null
+                        else -> {
+                            failed.add(shortcode)
+                            null
+                        }
                     }
                 }
                 if (fetched.isNotEmpty()) {
-                    dataStore.saveSavedPostsCache(cached + fetched)
+                    dataStore.mergeSavedPostsCache(fetched)
                 }
-                _state.value = SavedUiState(posts = loaded, isLoading = false)
+                _state.value = SavedUiState(
+                    posts = loaded,
+                    failedShortcodes = failed,
+                    isLoading = false
+                )
             }
         }
     }

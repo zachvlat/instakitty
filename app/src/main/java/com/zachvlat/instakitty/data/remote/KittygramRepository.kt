@@ -1,6 +1,7 @@
 package com.zachvlat.instakitty.data.remote
 
 import com.zachvlat.instakitty.data.local.SettingsDataStore
+import com.zachvlat.instakitty.util.InstanceUrl
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 
@@ -60,8 +61,10 @@ class KittygramRepository(private val dataStore: SettingsDataStore) {
     }
 
     suspend fun testConnection(url: String, token: String = ""): ConnectionResult {
+        val normalized = InstanceUrl.normalize(url)
+            ?: return ConnectionResult(false, "Use an http:// or https:// URL")
         return try {
-            val client = RetrofitClient.create(url, token.ifBlank { null })
+            val client = RetrofitClient.create(normalized, token.ifBlank { null })
             val status = client.getStatus()
             if (!status.isSuccessful) {
                 val code = status.code()
@@ -135,16 +138,16 @@ class KittygramRepository(private val dataStore: SettingsDataStore) {
                         )
                         ApiResult.Success(comments)
                     } catch (e: Exception) {
-                        ApiResult.Success(CommentsResponse())
+                        ApiResult.Error("parse_error", e.message ?: "Could not parse comments")
                     }
                 } else {
-                    ApiResult.Success(CommentsResponse())
+                    ApiResult.NetworkError("Empty comments response")
                 }
             } else {
-                ApiResult.Success(CommentsResponse())
+                ApiResult.Error("http_${res.code()}", res.message())
             }
         } catch (e: Exception) {
-            ApiResult.Success(CommentsResponse())
+            ApiResult.NetworkError(e.message ?: "Comments failed")
         }
     }
 
@@ -214,6 +217,9 @@ class KittygramRepository(private val dataStore: SettingsDataStore) {
     suspend fun getUserTimeline(username: String, cursor: String? = null): ApiResult<UserTimelineResponse> {
         val timeline = kittygramTimeline(username, cursor)
         if (timeline is ApiResult.Success || cursor != null) return timeline
+        // Do not fall back when the instance is rate-limited: the fallback costs several
+        // more calls and would extend the block.
+        if (timeline is ApiResult.Error && timeline.isRateLimited()) return timeline
         // Kittygram's timeline uses its own GraphQL query (PolarisProfilePostsQuery) which
         // Instagram rate-limits separately from the profile grid. When it fails, rebuild the
         // latest posts from the grid, which is what profile pages use and usually still works.
@@ -264,6 +270,6 @@ class KittygramRepository(private val dataStore: SettingsDataStore) {
 
     companion object {
         // Covers up to 3 pinned posts (which sit at the top of the grid) plus recent ones.
-        private const val GRID_FALLBACK_POSTS = 6
+        private const val GRID_FALLBACK_POSTS = 3
     }
 }

@@ -122,24 +122,25 @@ class FollowingViewModel(application: Application) : AndroidViewModel(applicatio
                 }.toMap()
 
                 // Use cached metadata where possible so exporting does not hammer the API.
-                val cached = dataStore.getSavedPostsCacheSnapshot().toMutableMap()
+                val cached = dataStore.getSavedPostsCacheSnapshot()
                 val shortcodes = dataStore.getSavedPostsSnapshot().sorted()
                 val missing = shortcodes.filter { it !in cached }
+                val fetched = mutableMapOf<String, com.zachvlat.instakitty.data.remote.Post>()
                 if (missing.isNotEmpty()) {
                     for (shortcode in missing) {
                         when (val result = repository.getPost(shortcode)) {
-                            is ApiResult.Success -> cached[shortcode] = result.data
+                            is ApiResult.Success -> fetched[shortcode] = result.data
                             else -> Unit
                         }
                     }
-                    dataStore.saveSavedPostsCache(cached)
+                    dataStore.mergeSavedPostsCache(fetched)
                 }
 
                 val bundle = ExportBundle(
                     exportedAt = System.currentTimeMillis(),
                     following = usernames,
                     avatars = avatars,
-                    savedPosts = shortcodes.mapNotNull { cached[it] },
+                    savedPosts = shortcodes.mapNotNull { cached[it] ?: fetched[it] },
                     savedShortcodes = shortcodes
                 )
                 json.encodeToString(bundle)
@@ -207,11 +208,11 @@ class FollowingViewModel(application: Application) : AndroidViewModel(applicatio
                 if (shortcodes.isNotEmpty()) dataStore.addSavedPosts(shortcodes)
 
                 if (bundle.savedPosts.isNotEmpty()) {
-                    val cached = dataStore.getSavedPostsCacheSnapshot().toMutableMap()
-                    bundle.savedPosts.forEach { post ->
-                        post.shortcode?.let { cached[it] = post }
-                    }
-                    dataStore.saveSavedPostsCache(cached)
+                    dataStore.mergeSavedPostsCache(
+                        bundle.savedPosts.mapNotNull { post ->
+                            post.shortcode?.let { it to post }
+                        }.toMap()
+                    )
                 }
 
                 val restoredAvatars = if (bundle.avatars.isEmpty()) {
@@ -244,11 +245,12 @@ class FollowingViewModel(application: Application) : AndroidViewModel(applicatio
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return null
         return try {
-            if (trimmed.startsWith("[")) {
+            val bundle = if (trimmed.startsWith("[")) {
                 ExportBundle(following = json.decodeFromString<List<String>>(trimmed))
             } else {
                 json.decodeFromString<ExportBundle>(trimmed)
             }
+            if (bundle.version > 2) null else bundle
         } catch (_: Exception) {
             null
         }

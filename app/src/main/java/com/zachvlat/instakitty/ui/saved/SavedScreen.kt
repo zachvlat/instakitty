@@ -26,6 +26,7 @@ fun SavedScreen(
     val state by viewModel.state.collectAsState()
     val removing by viewModel.removing.collectAsState()
     val visiblePosts = state.posts.filter { it.shortcode !in removing }
+    val failed = state.failedShortcodes.filter { it !in removing }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
@@ -43,7 +44,7 @@ fun SavedScreen(
                 state.isLoading -> {
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
-                visiblePosts.isEmpty() -> {
+                visiblePosts.isEmpty() && failed.isEmpty() -> {
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -77,6 +78,31 @@ fun SavedScreen(
                                 onHashtagClick = onHashtagClick,
                                 onDelete = { post.shortcode?.let(viewModel::removeSaved) }
                             )
+                        }
+                        items(failed, key = { "failed_$it" }) { shortcode ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Could not load this saved post",
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        Text(
+                                            text = shortcode,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(onClick = { viewModel.removeSaved(shortcode) }) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "Remove")
+                                    }
+                                }
+                            }
                         }
                     }
                 }

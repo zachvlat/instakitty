@@ -1,23 +1,19 @@
 package com.zachvlat.instakitty.ui.navigation
 
 import android.net.Uri
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.zachvlat.instakitty.R
 import com.zachvlat.instakitty.data.local.SettingsDataStore
 import com.zachvlat.instakitty.ui.explore.ExploreScreen
 import com.zachvlat.instakitty.ui.following.FollowingScreen
@@ -28,12 +24,16 @@ import com.zachvlat.instakitty.ui.setup.SetupScreen
 import com.zachvlat.instakitty.ui.settings.SettingsScreen
 import com.zachvlat.instakitty.ui.user.UserScreen
 
-enum class BottomTab(val label: String, val route: String, val icon: ImageVector) {
-    Home("Home", "home", Icons.Filled.Home),
-    Explore("Explore", "explore", Icons.Filled.Search),
-    Following("Following", "following", Icons.Filled.Person),
-    Saved("Saved", "saved", Icons.Filled.Bookmark),
-    Settings("Settings", "settings", Icons.Filled.Settings)
+enum class BottomTab(
+    val label: String,
+    val route: String,
+    @DrawableRes val iconRes: Int
+) {
+    Home("Home", "home", R.drawable.ic_home),
+    Explore("Explore", "explore", R.drawable.ic_search),
+    Following("Following", "following", R.drawable.ic_person),
+    Saved("Saved", "saved", R.drawable.ic_bookmark),
+    Settings("Settings", "settings", R.drawable.ic_settings)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,7 +113,7 @@ fun AppNavigation(
                             },
                             icon = {
                                 Icon(
-                                    imageVector = tab.icon,
+                                    painter = painterResource(tab.iconRes),
                                     contentDescription = tab.label
                                 )
                             },

@@ -12,10 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,10 +22,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.zachvlat.instakitty.R
 import com.zachvlat.instakitty.data.local.MediaDownloader
 import com.zachvlat.instakitty.data.remote.Comment
 import com.zachvlat.instakitty.data.remote.MediaItem
@@ -162,7 +160,7 @@ fun PostScreen(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.Filled.Download,
+                                    painter = painterResource(R.drawable.ic_download),
                                     contentDescription = "Download",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -170,7 +168,10 @@ fun PostScreen(
                         }
                         IconButton(onClick = viewModel::toggleSave) {
                             Icon(
-                                imageVector = if (state.isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                painter = painterResource(
+                                    if (state.isSaved) R.drawable.ic_bookmark
+                                    else R.drawable.ic_bookmark_border
+                                ),
                                 contentDescription = if (state.isSaved) "Unsave" else "Save",
                                 tint = if (state.isSaved)
                                     MaterialTheme.colorScheme.primary
@@ -187,6 +188,8 @@ fun PostScreen(
                                 post = state.post!!,
                                 comments = state.comments,
                                 isLoadingComments = state.isLoadingComments,
+                                commentsError = state.commentsError,
+                                onRetryComments = viewModel::retryComments,
                                 onUserClick = onUserClick,
                                 onHashtagClick = onHashtagClick,
                                 onMediaSelected = { currentMedia = it },
@@ -222,6 +225,8 @@ private fun PostContent(
     post: com.zachvlat.instakitty.data.remote.Post,
     comments: List<Comment>,
     isLoadingComments: Boolean,
+    commentsError: String?,
+    onRetryComments: () -> Unit,
     onUserClick: (String) -> Unit,
     onHashtagClick: (String) -> Unit,
     onMediaSelected: (MediaItem?) -> Unit,
@@ -306,7 +311,7 @@ private fun PostContent(
                 }
 
                 MediaFullscreenButton(
-                    icon = Icons.Filled.Fullscreen,
+                    iconRes = R.drawable.ic_fullscreen,
                     contentDescription = "Fullscreen",
                     onClick = { onOpenViewer(pages, pagerState.currentPage) },
                     modifier = Modifier.align(Alignment.BottomEnd)
@@ -336,7 +341,7 @@ private fun PostContent(
                     contentScale = ContentScale.Fit
                 )
                 MediaFullscreenButton(
-                    icon = Icons.Filled.Fullscreen,
+                    iconRes = R.drawable.ic_fullscreen,
                     contentDescription = "Fullscreen",
                     onClick = { onOpenViewer(listOf(ImagePage(mediaUrl, null, post.altText)), 0) },
                     modifier = Modifier.align(Alignment.BottomEnd)
@@ -350,7 +355,14 @@ private fun PostContent(
 
         PostDetails(post, onUserClick, onHashtagClick)
 
-        CommentsSection(comments, isLoadingComments, onUserClick, onHashtagClick)
+        CommentsSection(
+            comments = comments,
+            isLoading = isLoadingComments,
+            error = commentsError,
+            onRetry = onRetryComments,
+            onUserClick = onUserClick,
+            onHashtagClick = onHashtagClick
+        )
     }
 }
 
@@ -426,6 +438,8 @@ private fun PostDetails(
 private fun CommentsSection(
     comments: List<Comment>,
     isLoading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
     onUserClick: (String) -> Unit,
     onHashtagClick: (String) -> Unit
 ) {
@@ -447,6 +461,17 @@ private fun CommentsSection(
                         .size(24.dp)
                         .align(Alignment.CenterHorizontally)
                 )
+            }
+            error != null -> {
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onRetry) {
+                    Text("Retry")
+                }
             }
             comments.isEmpty() -> {
                 Text(

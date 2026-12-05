@@ -19,6 +19,10 @@ object AvatarCache {
     fun fileFor(context: Context, username: String): File =
         File(File(context.filesDir, "avatars"), "${username.lowercase()}.jpg")
 
+    fun clear(context: Context) {
+        File(context.filesDir, "avatars").deleteRecursively()
+    }
+
     /** Downloads [url] for [username]; returns the stored file's path, or null on failure. */
     suspend fun save(context: Context, username: String, url: String): String? =
         withContext(Dispatchers.IO) {

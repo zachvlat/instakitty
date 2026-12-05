@@ -7,3 +7,8 @@ sealed class ApiResult<out T> {
     data class Error(val type: String, val message: String) : ApiResult<Nothing>()
     data class NetworkError(val message: String) : ApiResult<Nothing>()
 }
+
+fun ApiResult.Error.isRateLimited(): Boolean =
+    type.contains("503", ignoreCase = true) ||
+        type.contains("ratelimit", ignoreCase = true) ||
+        message.contains("rate", ignoreCase = true)

@@ -20,6 +20,7 @@ data class PostUiState(
     val commentsEndCursor: String? = null,
     val isLoading: Boolean = true,
     val isLoadingComments: Boolean = false,
+    val commentsError: String? = null,
     val error: String? = null,
     val isSaved: Boolean = false
 )
@@ -68,18 +69,33 @@ class PostViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun retryComments() {
+        val shortcode = currentShortcode ?: return
+        viewModelScope.launch { loadComments(shortcode) }
+    }
+
     private suspend fun loadComments(shortcode: String) {
-        _state.value = _state.value.copy(isLoadingComments = true)
+        _state.value = _state.value.copy(isLoadingComments = true, commentsError = null)
         when (val result = repository.getComments(shortcode)) {
             is ApiResult.Success -> {
                 _state.value = _state.value.copy(
                     comments = result.data.items,
                     commentsEndCursor = result.data.endCursor,
-                    isLoadingComments = false
+                    isLoadingComments = false,
+                    commentsError = null
                 )
             }
-            else -> {
-                _state.value = _state.value.copy(isLoadingComments = false)
+            is ApiResult.Error -> {
+                _state.value = _state.value.copy(
+                    isLoadingComments = false,
+                    commentsError = result.message
+                )
+            }
+            is ApiResult.NetworkError -> {
+                _state.value = _state.value.copy(
+                    isLoadingComments = false,
+                    commentsError = result.message
+                )
             }
         }
     }

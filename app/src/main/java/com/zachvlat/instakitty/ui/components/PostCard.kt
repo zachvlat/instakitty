@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.zachvlat.instakitty.data.remote.Post
+import com.zachvlat.instakitty.util.formatCount
 
 @Composable
 fun PostCard(
@@ -133,7 +134,7 @@ fun PostCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (post.likes != null) {
                             Text(
-                                text = "♥ ${formatCount(post.likes)}",
+                                text = "♥ ${formatCount(post.likes.toLong())}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -143,7 +144,7 @@ fun PostCard(
                         }
                         if (post.commentCount != null) {
                             Text(
-                                text = "💬 ${formatCount(post.commentCount)}",
+                                text = "💬 ${formatCount(post.commentCount.toLong())}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -166,10 +167,3 @@ fun PostCard(
     }
 }
 
-private fun formatCount(n: Int): String {
-    return when {
-        n >= 1_000_000 -> "${n / 1_000_000}.${(n % 1_000_000) / 100_000}M"
-        n >= 1_000 -> "${n / 1_000}.${(n % 1_000) / 100}k"
-        else -> n.toString()
-    }
-}

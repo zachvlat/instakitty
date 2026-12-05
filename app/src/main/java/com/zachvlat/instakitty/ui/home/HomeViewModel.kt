@@ -9,6 +9,8 @@ import com.zachvlat.instakitty.data.local.SettingsDataStore
 import com.zachvlat.instakitty.data.remote.ApiResult
 import com.zachvlat.instakitty.data.remote.KittygramRepository
 import com.zachvlat.instakitty.data.remote.Post
+import com.zachvlat.instakitty.data.remote.isRateLimited
+import com.zachvlat.instakitty.util.postKey
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -188,7 +190,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        dataStore.saveUserPostsCache(cache + fetched)
+        dataStore.saveUserPostsCache(fetched, followed)
         _state.value = _state.value.copy(
             isLoadingToday = false,
             todayError = if (rateLimited) {
@@ -216,16 +218,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     .map { HomePostItem(post = it, username = username) }
             )
         }
-        if (resp is ApiResult.Error && isRateLimited(resp)) {
+        if (resp is ApiResult.Error && resp.isRateLimited()) {
             return UserFetch.RateLimited
         }
         return UserFetch.Failed
     }
-
-    private fun isRateLimited(error: ApiResult.Error): Boolean =
-        error.type.contains("503", ignoreCase = true) ||
-            error.type.contains("ratelimit", ignoreCase = true) ||
-            error.message.contains("rate", ignoreCase = true)
 
     private fun pickPostsForUser(posts: List<HomePostItem>, cutoff: Long): List<HomePostItem> {
         return posts
@@ -236,16 +233,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun mergePosts(items: List<HomePostItem>): List<HomePostItem> =
         items.distinctBy { postKey(it.post) }.sortedByDescending { it.post.timestamp }
-
-    private fun postKey(post: Post): String =
-        post.shortcode
-            ?: post.id
-            ?: post.imageUrl
-            ?: post.images?.firstOrNull()?.imageUrl
-            ?: post.videoUrl
-            ?: post.videoThumbnail
-            ?: post.thumbnail
-            ?: "post_${post.hashCode()}"
 
     private fun feedIsComplete(
         remaining: List<String>,

@@ -23,7 +23,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.zachvlat.instakitty.data.remote.Post
+import com.zachvlat.instakitty.util.formatCount
 import com.zachvlat.instakitty.ui.components.RichText
+
+private const val SIBLING_WINDOW = 4
 
 @Composable
 fun UserScreen(
@@ -108,12 +111,20 @@ fun UserScreen(
                             }
                         }
                         val posts = state.posts
-                        val postShortcodes = posts.mapNotNull { it.shortcode }
                         items(posts.size, key = { index -> "${posts[index].shortcode ?: posts[index].id ?: "post"}_$index" }) { index ->
                             val post = posts[index]
                             ProfilePostThumbnail(
                                 post = post,
-                                onClick = { post.shortcode?.let { onPostClick(it, postShortcodes) } }
+                                onClick = {
+                                    val shortcode = post.shortcode ?: return@ProfilePostThumbnail
+                                    val clicked = posts.indexOfFirst { it.shortcode == shortcode }
+                                    val from = (clicked - SIBLING_WINDOW).coerceAtLeast(0)
+                                    val to = (clicked + SIBLING_WINDOW + 1).coerceAtMost(posts.size)
+                                    onPostClick(
+                                        shortcode,
+                                        posts.subList(from, to).mapNotNull { it.shortcode }
+                                    )
+                                }
                             )
                         }
                         if (state.isLoadingMore) {
@@ -223,7 +234,7 @@ private fun UserHeader(
 @Composable
 private fun StatItem(label: String, count: Int) {    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = formatUserCount(count),
+            text = formatCount(count.toLong()),
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp
         )
@@ -287,10 +298,3 @@ private fun ProfilePostThumbnail(
     }
 }
 
-private fun formatUserCount(n: Int): String {
-    return when {
-        n >= 1_000_000 -> "${n / 1_000_000}M"
-        n >= 1_000 -> "${n / 1_000}k"
-        else -> n.toString()
-    }
-}

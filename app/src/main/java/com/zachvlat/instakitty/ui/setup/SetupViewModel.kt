@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zachvlat.instakitty.data.local.SettingsDataStore
 import com.zachvlat.instakitty.data.remote.KittygramRepository
+import com.zachvlat.instakitty.util.InstanceUrl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,16 +52,17 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testAndSave() {
-        val url = _state.value.instanceUrl.trim()
-        if (url.isBlank()) {
-            _state.value = _state.value.copy(status = "Enter an instance URL")
+        val url = InstanceUrl.normalize(_state.value.instanceUrl)
+        if (url == null) {
+            _state.value = _state.value.copy(status = "Use an http:// or https:// URL")
             return
         }
         _state.value = _state.value.copy(isTesting = true, status = "Testing...")
         viewModelScope.launch {
-            val result = repository.testConnection(url, _state.value.apiToken)
+            val token = _state.value.apiToken.trim()
+            val result = repository.testConnection(url, token)
             if (result.success) {
-                dataStore.saveInstance(url, _state.value.apiToken)
+                dataStore.saveInstance(url, token)
                 _state.value = _state.value.copy(
                     isTesting = false,
                     status = "Saved!",

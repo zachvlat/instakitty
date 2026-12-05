@@ -95,9 +95,13 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun saveSavedPostsCache(entries: Map<String, Post>) {
+    /** Adds to the cache without replacing entries written since the caller's snapshot. */
+    suspend fun mergeSavedPostsCache(fetched: Map<String, Post>) {
+        if (fetched.isEmpty()) return
         context.dataStore.edit { prefs ->
-            prefs[SAVED_POSTS_CACHE] = Json.encodeToString(entries)
+            val cached = decodePostCache(prefs[SAVED_POSTS_CACHE])
+            cached.putAll(fetched)
+            prefs[SAVED_POSTS_CACHE] = Json.encodeToString(cached)
         }
     }
 
@@ -133,6 +137,15 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    private fun decodeUserPostsCache(raw: String?): Map<String, CachedUserPosts> {
+        if (raw == null) return emptyMap()
+        return try {
+            Json.decodeFromString<Map<String, CachedUserPosts>>(raw)
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
     suspend fun getUserPostsCacheSnapshot(): Map<String, CachedUserPosts> {
         val raw = context.dataStore.data.first()[USER_POSTS_CACHE] ?: return emptyMap()
         return try {
@@ -142,9 +155,15 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun saveUserPostsCache(entries: Map<String, CachedUserPosts>) {
+    suspend fun saveUserPostsCache(
+        fetched: Map<String, CachedUserPosts>,
+        followed: Collection<String>
+    ) {
         context.dataStore.edit { prefs ->
-            prefs[USER_POSTS_CACHE] = Json.encodeToString(entries)
+            val existing = decodeUserPostsCache(prefs[USER_POSTS_CACHE])
+            prefs[USER_POSTS_CACHE] = Json.encodeToString(
+                mergeUserPostsCache(existing, followed, fetched)
+            )
         }
     }
 
@@ -177,10 +196,23 @@ class SettingsDataStore(private val context: Context) {
     suspend fun getProfilePicsSnapshot(): Map<String, String> = profilePics.first()
 
     suspend fun saveInstance(url: String, token: String = "") {
+        val normalized = url.trimEnd('/')
+        var changed = false
         context.dataStore.edit { prefs ->
-            prefs[INSTANCE_URL] = url.trimEnd('/')
+            val previous = prefs[INSTANCE_URL]
+            if (!previous.isNullOrBlank() && previous != normalized) {
+                changed = true
+                prefs.remove(FOLLOWED_USERS)
+                prefs.remove(PROFILE_PICS)
+                prefs.remove(FAVORITE_QUERIES)
+                prefs.remove(SAVED_POSTS)
+                prefs.remove(SAVED_POSTS_CACHE)
+                prefs.remove(USER_POSTS_CACHE)
+            }
+            prefs[INSTANCE_URL] = normalized
             prefs[API_TOKEN] = token.trim()
         }
+        if (changed) AvatarCache.clear(context)
     }
 
     suspend fun toggleFollow(username: String) {
@@ -258,7 +290,13 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun clear() {
-        context.dataStore.edit { it.clear() }
-    }
+}
+
+internal fun mergeUserPostsCache(
+    existing: Map<String, CachedUserPosts>,
+    followed: Collection<String>,
+    fetched: Map<String, CachedUserPosts>
+): Map<String, CachedUserPosts> {
+    val allowed = followed.map { it.lowercase() }.toSet()
+    return (existing + fetched).filterKeys { it in allowed }
 }

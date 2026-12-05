@@ -219,16 +219,6 @@ data class SearchUser(
 )
 
 @Serializable
-data class UserProfileResponse(
-    val posts: List<Post>? = null,
-    @SerialName("user_info") val userInfo: User? = null,
-    @SerialName("end_cursor") val endCursor: String? = null,
-    @SerialName("has_errors") val hasErrors: Boolean? = null,
-    @SerialName("error_type") val errorType: String? = null,
-    @SerialName("error_info") val errorInfo: ErrorInfo? = null
-)
-
-@Serializable
 data class GridData(
     val items: List<Post> = emptyList(),
     val cursor: String? = null
